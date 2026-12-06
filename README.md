@@ -21,7 +21,7 @@ The workflow has three main stages:
 Install the published version on CRAN
 
 ```r
-# install.packages("uncertR")
+install.packages("uncertR")
 
 ```
 
