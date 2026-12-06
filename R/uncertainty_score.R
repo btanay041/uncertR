@@ -4,6 +4,16 @@
 
 #' Per-sample uncertainty score from OOB predictions
 #'
+#' @details
+#' The score measures how much a sample's prediction changes when the training
+#' set is resampled (model instability). It does not include irreducible noise
+#' in the outcome, so it is not a prediction interval.
+#'
+#' Each sample is out-of-bag in a different, random number of replicates
+#' (about 37% of `B` on average). Spread estimates, and `"ci_width"` in
+#' particular, depend somewhat on that count (`n_oob`), so use a generous `B`
+#' and `min_oob`, and consider `n_oob` when comparing samples.
+#'
 #' @param fit A `boot_unc` object.
 #' @param metric `"sd"`, `"ci_width"` (percentile interval), or `"iqr"`.
 #' @param level Interval level for `"ci_width"`.

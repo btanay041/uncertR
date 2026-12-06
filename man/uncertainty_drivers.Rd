@@ -23,7 +23,8 @@ OOB prediction; \code{"none"} skips this.}
 
 \item{log_transform}{Model log(uncertainty) (recommended; positive, skewed).}
 
-\item{n_perm}{Number of permutations.}
+\item{n_perm}{Number of permutations per covariate. The smallest attainable
+p-value is \code{1 / (n_perm + 1)}.}
 
 \item{seed}{Optional seed.}
 }
@@ -33,7 +34,9 @@ An object of class \code{unc_drivers}.
 \description{
 Fits a joint linear model of (log) uncertainty on covariates and reports
 the partial R^2 of each covariate with a permutation p-value and BH FDR.
-Optionally removes the dependence of uncertainty on the predicted value
-first, since uncertainty is often mechanically tied to how extreme a
-prediction is.
+Permutation p-values use the Freedman-Lane procedure, so each covariate is
+tested conditionally on all the others (correlated covariates do not
+inherit each other's significance). Optionally removes the dependence of
+uncertainty on the predicted value first, since uncertainty is often
+mechanically tied to how extreme a prediction is.
 }

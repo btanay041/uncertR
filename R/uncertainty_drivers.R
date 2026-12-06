@@ -1,28 +1,68 @@
 .rss <- function(X, u) sum(stats::lm.fit(X, u)$residuals^2)
 
-.partial_r2 <- function(X, u, assign) {
-  full <- .rss(X, u)
+# Precompute QR decompositions of the full design and of each leave-one-term-out
+# (reduced) design, plus the reduced-model fitted values and residuals that the
+# Freedman-Lane permutation needs.
+.fl_setup <- function(X, u, assign) {
   terms <- sort(unique(assign[assign > 0]))
-  vapply(terms, function(t) {
-    red <- .rss(X[, assign != t, drop = FALSE], u)
-    (red - full) / red
-  }, numeric(1))
+  qr_full <- qr(X)
+  red <- lapply(terms, function(t) {
+    q <- qr(X[, assign != t, drop = FALSE])
+    r <- qr.resid(q, u)
+    list(qr = q, resid = r, fitted = u - r)
+  })
+  list(terms = terms, qr_full = qr_full, red = red)
+}
+
+# Partial R^2 of one term for response `ystar`: relative drop in residual sum
+# of squares when the term is added to the reduced model.
+.partial_r2_one <- function(qr_full, qr_red, ystar) {
+  rr <- sum(qr.resid(qr_red, ystar)^2)
+  if (rr <= 0) return(0)
+  (rr - sum(qr.resid(qr_full, ystar)^2)) / rr
+}
+
+# Observed partial R^2 for every term.
+.partial_r2 <- function(setup, u) {
+  vapply(seq_along(setup$terms), function(i)
+    .partial_r2_one(setup$qr_full, setup$red[[i]]$qr, u), numeric(1))
+}
+
+# Freedman-Lane permutation null: for each term, keep the reduced-model fit
+# (the effect of all *other* covariates) and permute only the reduced-model
+# residuals. This tests each covariate conditionally on the others, unlike
+# permuting the response outright, which tests the global null and can flag a
+# covariate that is merely correlated with a real driver.
+.partial_r2_perm <- function(setup, n_perm) {
+  nt <- length(setup$terms)
+  out <- matrix(NA_real_, nt, n_perm)
+  for (i in seq_len(nt)) {
+    r <- setup$red[[i]]
+    for (b in seq_len(n_perm)) {
+      ystar <- r$fitted + sample(r$resid)
+      out[i, b] <- .partial_r2_one(setup$qr_full, r$qr, ystar)
+    }
+  }
+  out
 }
 
 #' Which covariates explain prediction uncertainty?
 #'
 #' Fits a joint linear model of (log) uncertainty on covariates and reports
 #' the partial R^2 of each covariate with a permutation p-value and BH FDR.
-#' Optionally removes the dependence of uncertainty on the predicted value
-#' first, since uncertainty is often mechanically tied to how extreme a
-#' prediction is.
+#' Permutation p-values use the Freedman-Lane procedure, so each covariate is
+#' tested conditionally on all the others (correlated covariates do not
+#' inherit each other's significance). Optionally removes the dependence of
+#' uncertainty on the predicted value first, since uncertainty is often
+#' mechanically tied to how extreme a prediction is.
 #'
 #' @param unc An `unc_scores` object.
 #' @param covariates Data frame of covariates, rownames = sample IDs.
 #' @param adjust_for `"prediction"` residualizes on a spline of the mean
 #'   OOB prediction; `"none"` skips this.
 #' @param log_transform Model log(uncertainty) (recommended; positive, skewed).
-#' @param n_perm Number of permutations.
+#' @param n_perm Number of permutations per covariate. The smallest attainable
+#'   p-value is `1 / (n_perm + 1)`.
 #' @param seed Optional seed.
 #' @return An object of class `unc_drivers`.
 #' @export
@@ -52,9 +92,9 @@ uncertainty_drivers <- function(unc, covariates,
   assign <- attr(mm, "assign")
   labs <- colnames(cov)[sort(unique(assign[assign > 0]))]
 
-  obs <- .partial_r2(mm, u, assign)
-  perm <- replicate(n_perm, .partial_r2(mm, sample(u), assign))
-  if (is.null(dim(perm))) perm <- matrix(perm, nrow = length(obs))
+  setup <- .fl_setup(mm, u, assign)
+  obs <- .partial_r2(setup, u)
+  perm <- .partial_r2_perm(setup, n_perm)
   p <- (1 + rowSums(perm >= obs)) / (1 + n_perm)
 
   rho <- vapply(labs, function(v) {

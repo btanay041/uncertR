@@ -26,9 +26,11 @@ boot_uncertainty(
 
 \item{lambda_mode}{\code{"global"} selects lambda once by CV on all data (fast;
 slight optimism because OOB samples informed lambda). \code{"per_boot"} runs
-inner CV in every replicate (slower, cleaner).}
+inner CV in every replicate (slower, cleaner). In \code{"per_boot"} mode,
+bootstrap copies of the same sample are always kept in the same CV fold,
+so duplicated rows cannot leak between training and validation folds.}
 
-\item{nfolds}{Folds for cross-validation.}
+\item{nfolds}{Folds for cross-validation (at least 3).}
 
 \item{seed}{Optional integer for reproducibility.}
 }

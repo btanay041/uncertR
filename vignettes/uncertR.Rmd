@@ -7,29 +7,41 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
+```{r setup, include = FALSE}
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>"
 )
+```
 
+```{r load}
 library(uncertR)
-Overview
+```
+
+## Overview
 
 uncertR provides bootstrap-based estimates of prediction uncertainty for
 gene-expression-based drug-response models. The package generates
 out-of-bag (OOB) predictions from bootstrap models and summarizes the
 variability of those predictions.
 
+The uncertainty score measures **model instability**: how much a sample's
+prediction changes when the training set is resampled. It does not include
+irreducible noise in the outcome, so it is not a prediction interval. Whether
+it tracks real prediction error is something to check, not assume (see
+`validate_uncertainty()` below).
+
 This vignette demonstrates the basic workflow using a small simulated
 gene-expression dataset. The example is intentionally small so that it runs
 quickly and does not require a large external dataset.
 
-Simulating gene-expression and drug-response data
+## Simulating gene-expression and drug-response data
 
 We first create a gene-expression matrix with genes as rows and samples as
 columns. We then simulate a continuous drug-response phenotype that depends
 on several genes.
 
+```{r simulate}
 set.seed(42)
 
 n_genes <- 100
@@ -52,9 +64,11 @@ y <- 2 * expr[1, ] -
 
 dim(expr)
 length(y)
-Bootstrap prediction uncertainty
+```
 
-boot_uncertainty() resamples the samples with replacement, fits an
+## Bootstrap prediction uncertainty
+
+`boot_uncertainty()` resamples the samples with replacement, fits an
 elastic-net model to each bootstrap sample, and predicts only samples that
 were not selected in that bootstrap replicate. These are the out-of-bag
 predictions.
@@ -62,6 +76,7 @@ predictions.
 For this example, we use 40 bootstrap replicates to keep computation
 relatively short.
 
+```{r boot}
 fit <- boot_uncertainty(
   expr = expr,
   y = y,
@@ -70,20 +85,25 @@ fit <- boot_uncertainty(
 )
 
 fit
+```
 
 The OOB prediction matrix contains one column for each bootstrap replicate.
-A sample has an NA for a replicate when it was included in that replicate's
+A sample has an `NA` for a replicate when it was included in that replicate's
 bootstrap training set.
 
+```{r oob}
 dim(fit$oob)
 head(fit$oob[, 1:5])
-Calculating uncertainty scores
+```
 
-uncertainty_score() summarizes the variability of the OOB predictions for
-each sample. Three metrics are available: standard deviation ("sd"),
-interquartile range ("iqr"), and percentile confidence-interval width
-("ci_width").
+## Calculating uncertainty scores
 
+`uncertainty_score()` summarizes the variability of the OOB predictions for
+each sample. Three metrics are available: standard deviation (`"sd"`),
+interquartile range (`"iqr"`), and percentile confidence-interval width
+(`"ci_width"`).
+
+```{r score-sd}
 unc_sd <- uncertainty_score(
   fit,
   metric = "sd",
@@ -91,9 +111,11 @@ unc_sd <- uncertainty_score(
 )
 
 head(unc_sd$scores)
+```
 
 The same OOB predictions can be summarized using the other metrics:
 
+```{r score-other}
 unc_iqr <- uncertainty_score(
   fit,
   metric = "iqr",
@@ -108,39 +130,53 @@ unc_ci <- uncertainty_score(
 
 head(unc_iqr$scores)
 head(unc_ci$scores)
+```
 
-The resulting unc_scores object contains the mean OOB prediction,
+The resulting `unc_scores` object contains the mean OOB prediction,
 uncertainty score, observed response, absolute prediction error, and number
 of OOB predictions for each sample.
 
-Validating uncertainty
+Each sample is out-of-bag in a different number of replicates (`n_oob`), and
+spread estimates depend somewhat on that count, so use a generous number of
+replicates in real analyses.
+
+```{r plot-scores, fig.width = 5, fig.height = 4}
+plot(unc_sd)
+```
+
+## Validating uncertainty
 
 Prediction uncertainty and prediction error are distinct quantities.
-uncertainty_score() measures the dispersion of the OOB predictions, while
-validate_uncertainty() evaluates whether estimated uncertainty is
+`uncertainty_score()` measures the dispersion of the OOB predictions, while
+`validate_uncertainty()` evaluates whether estimated uncertainty is
 associated with absolute OOB prediction error.
 
+```{r validate}
 validation <- validate_uncertainty(unc_sd)
 
 validation
+```
 
 The result includes a Spearman correlation between uncertainty and absolute
 prediction error, its p-value, and mean prediction error across uncertainty
 quartiles.
 
-Investigating drivers of uncertainty
+## Investigating drivers of uncertainty
 
-uncertainty_drivers() can be used to examine whether sample-level
+`uncertainty_drivers()` can be used to examine whether sample-level
 covariates explain variation in prediction uncertainty.
 
 The function fits a joint linear model and reports the partial R-squared of
 each covariate, permutation p-values, and Benjamini-Hochberg false discovery
-rates (FDR). By default, uncertainty is adjusted for the predicted value
-using a spline because uncertainty can be mechanically related to prediction
-extremeness.
+rates (FDR). Permutation p-values use the Freedman-Lane procedure, so each
+covariate is tested conditionally on the others: a covariate that is merely
+correlated with a real driver does not inherit its significance. By default,
+uncertainty is adjusted for the predicted value using a spline because
+uncertainty can be mechanically related to prediction extremeness.
 
 Here, we create two example covariates.
 
+```{r drivers}
 set.seed(42)
 
 covariates <- data.frame(
@@ -158,23 +194,27 @@ drivers <- uncertainty_drivers(
 )
 
 drivers
+```
 
 The resulting table can be accessed directly:
 
+```{r drivers-table}
 drivers$table
+```
 
-For numeric covariates, spearman_rho reports the Spearman correlation
-between the covariate and the adjusted uncertainty. The partial_r2
-measures the contribution of each covariate in the joint model, while p_perm
-and fdr provide permutation-based significance measures.
+For numeric covariates, `spearman_rho` reports the Spearman correlation
+between the covariate and the adjusted uncertainty. The `partial_r2`
+measures the contribution of each covariate in the joint model, while
+`p_perm` and `fdr` provide permutation-based significance measures.
 
-Preparing additional covariates
+## Preparing additional covariates
 
-tumor_covariates() can combine technical expression-derived covariates with
+`tumor_covariates()` can combine technical expression-derived covariates with
 user-supplied sample-level covariates.
 
 For example:
 
+```{r covariates}
 extra <- data.frame(
   tissue = sample(
     c("Tissue_A", "Tissue_B", "Tissue_C"),
@@ -192,22 +232,24 @@ covariate_data <- tumor_covariates(
 )
 
 head(covariate_data)
+```
 
 The technical covariates include log library size and the number of detected
 genes. These measures are most appropriate for raw or TPM-like RNA-seq data.
-For RMA-normalized microarray data such as GDSC, technical = FALSE should
+For RMA-normalized microarray data such as GDSC, `technical = FALSE` should
 generally be used.
 
 Optional immune-cell deconvolution methods can also be supplied through the
-methods argument when immunedeconv is installed. These methods are
+`methods` argument when immunedeconv is installed. These methods are
 intended for patient tumor expression data and are not generally meaningful
 for cell-line data.
 
-Transforming compositional fractions
+## Transforming compositional fractions
 
 Cell-type fractions are compositional because their components sum to a
-constant. clr_transform() applies a centered log-ratio transformation.
+constant. `clr_transform()` applies a centered log-ratio transformation.
 
+```{r clr}
 fractions <- matrix(
   c(
     0.2, 0.3, 0.5,
@@ -222,16 +264,18 @@ fractions <- matrix(
 )
 
 clr_transform(fractions)
+```
 
 A small pseudocount is added before taking logarithms so that zero fractions
 can be handled.
 
-Collapsing rare factor levels
+## Collapsing rare factor levels
 
 Categorical covariates with many small groups can make downstream models
-unstable. collapse_rare_levels() combines levels with fewer than the
-specified number of observations into "Other".
+unstable. `collapse_rare_levels()` combines levels with fewer than the
+specified number of observations into `"Other"`.
 
+```{r collapse}
 tissue <- c(
   rep("Tissue_A", 30),
   rep("Tissue_B", 30),
@@ -240,20 +284,21 @@ tissue <- c(
 )
 
 collapse_rare_levels(tissue, min_n = 10)
-Summary
+```
+
+## Summary
 
 A typical uncertR workflow is:
 
-Provide a gene-expression matrix and continuous response variable.
-Generate bootstrap models and OOB predictions with
-boot_uncertainty().
-Summarize prediction uncertainty with uncertainty_score().
-Assess whether uncertainty tracks prediction error with
-validate_uncertainty().
-Investigate biological or technical drivers of uncertainty with
-uncertainty_drivers().
-Use tumor_covariates(), clr_transform(), and
-collapse_rare_levels() to prepare covariates for downstream analysis.
+1. Provide a gene-expression matrix and continuous response variable.
+2. Generate bootstrap models and OOB predictions with `boot_uncertainty()`.
+3. Summarize prediction uncertainty with `uncertainty_score()`.
+4. Assess whether uncertainty tracks prediction error with
+   `validate_uncertainty()`.
+5. Investigate biological or technical drivers of uncertainty with
+   `uncertainty_drivers()`.
+6. Use `tumor_covariates()`, `clr_transform()`, and `collapse_rare_levels()`
+   to prepare covariates for downstream analysis.
 
 The vignette uses simulated data so that it remains lightweight,
 reproducible, and suitable for automated package checks without requiring

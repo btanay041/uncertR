@@ -27,3 +27,13 @@ An object of class \code{unc_scores} holding a data frame with
 \description{
 Per-sample uncertainty score from OOB predictions
 }
+\details{
+The score measures how much a sample's prediction changes when the training
+set is resampled (model instability). It does not include irreducible noise
+in the outcome, so it is not a prediction interval.
+
+Each sample is out-of-bag in a different, random number of replicates
+(about 37\% of \code{B} on average). Spread estimates, and \code{"ci_width"} in
+particular, depend somewhat on that count (\code{n_oob}), so use a generous \code{B}
+and \code{min_oob}, and consider \code{n_oob} when comparing samples.
+}
